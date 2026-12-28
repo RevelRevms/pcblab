@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCB to SVG · K40</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("pcbToSvgTheme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
+</head>
+<body>
+<div id="app">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.4"/><circle cx="16" cy="16" r="1.4"/><path d="M9.4 8H14a2 2 0 0 1 2 2v4.6"/></svg>
+    </div>
+    <div>
+      <h1>PCB <span>to SVG</span></h1>
+      <p>Gerber + Excellon → SVG para láser K40 · <span id="appVersion">v?</span></p>
+    </div>
+  </div>
+  <div class="legend" aria-label="Colores del láser">
+    <span><i class="dot blue"></i>Azul · grabado vectorial</span>
+    <span><i class="dot black"></i>Negro · raster</span>
+    <span><i class="dot red"></i>Rojo · corte</span>
+  </div>
+  <button id="themeBtn" class="btn" type="button"></button>
+  <div id="status" class="status">Esperando archivos</div>
+</header>
+
+<main>
+  <aside class="sidebar">
+    <div class="sidebar-scroll">
+
+      <details class="card" open>
+        <summary><span class="num">1</span>Archivos</summary>
+        <div class="card-body">
+          <label class="dropzone" for="files">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <strong>Elegir ZIP o archivos</strong>
+            <span>PCB Wizard (.gb0 .gb1 .gb2 .drl .inf) o Gerber estándar</span>
+            <input id="files" type="file" multiple accept=".zip,.gb0,.gb1,.gb2,.gbr,.ger,.gerber,.gtl,.gbl,.gto,.gbo,.drl,.xln,.txt,.inf">
+          </label>
+          <div id="fileList" class="file-list">No hay archivos cargados.</div>
+          <button id="loadBtn" class="btn primary block" disabled>Procesar diseño</button>
+          <p class="note-small">El último proyecto y tus ajustes se guardan en este navegador y se restauran solos al volver.</p>
+          <button id="forgetBtn" class="btn block ghost" hidden>Olvidar proyecto guardado</button>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><span class="num">★</span>Mis perfiles</summary>
+        <div class="card-body">
+          <select id="presetSel" aria-label="Perfiles guardados"><option value="">— Perfiles guardados —</option></select>
+          <div class="btn-row"><button id="presetLoad" class="btn">Cargar</button><button id="presetDel" class="btn">Borrar</button></div>
+          <div class="preset-save"><input id="presetName" type="text" maxlength="60" placeholder="Nombre (p. ej. K40 + pintura negra)"><button id="presetSave" class="btn primary">Guardar</button></div>
+          <div class="btn-row"><button id="presetExport" class="btn">Exportar JSON</button><label class="btn file-btn">Importar JSON<input id="presetImport" type="file" accept=".json,application/json" hidden></label></div>
+          <p class="hint">Un perfil guarda distancia, kerf, pasadas, placa y demás ajustes, para reutilizarlos o compartirlos con otras personas.</p>
+        </div>
+      </details>
+
+      <details class="card" open>
+        <summary><span class="num">2</span>Grabado del cobre</summary>
+        <div class="card-body">
+          <div class="slider-field"><div><label for="expansion">Distancia al cobre</label><output id="expansionOut">0.20 mm</output></div><input id="expansion" type="range" min="0" max="1" step="0.01" value="0.20"></div>
+          <div class="slider-field"><div><label for="kerf">Ancho del haz (kerf)</label><output id="kerfOut">0.10 mm</output></div><input id="kerf" type="range" min="0" max="0.50" step="0.01" value="0.10"></div>
+          <div class="slider-field"><div><label for="passes">Pasadas concéntricas</label><output id="passesOut">1</output></div><input id="passes" type="range" min="1" max="12" step="1" value="1"></div>
+          <div class="slider-field"><div><label for="passStep">Separación fina</label><output id="passStepOut">0.08 mm</output></div><input id="passStep" type="range" min="0" max="0.30" step="0.01" value="0.08"></div>
+          <div class="slider-field"><div><label for="passCoarse">Separación amplia</label><output id="passCoarseOut">0.00 mm</output></div><input id="passCoarse" type="range" min="0" max="3" step="0.1" value="0"></div>
+          <div class="size-readout">Separación total <strong id="passTotal">0.08 mm</strong><span>fina + amplia</span></div>
+          <p class="hint">La franja expuesta al ácido mide ≈ kerf + (pasadas − 1) × separación total. Usa separación ≤ kerf para que no queden tiras sin grabar; el resto del cobre queda cubierto.</p>
+          <div class="field"><label for="padMode">Tratamiento</label><select id="padMode"><option value="outline" selected>Contorno del cobre (azul)</option><option value="both">Contorno + relleno de pads (negro)</option><option value="filled">Solo relleno de pads (negro)</option><option value="bothAll">Contorno + relleno de pads y trazas (negro)</option><option value="filledAll">Solo relleno de pads y trazas (negro)</option></select></div>
+          <label class="check"><input id="negRaster" type="checkbox"> Negativo: negro = lo que se quema</label>
+          <p class="hint">Para el modo tradicional elige «Solo relleno de pads y trazas». Sin «Negativo», el cobre va en negro y se invierte en K40 Whisperer (Invert Raster Color), que quema también los márgenes de la página. Con «Negativo» ya sale invertido, solo dentro de la placa: ahí no inviertas otra vez.</p>
+          <div class="field"><label for="pour">Plano de cobre</label><select id="pour"><option value="off" selected>Sin plano</option><option value="auto">Automático (red con más pads)</option><option value="manual">Elegir red con un clic</option></select></div>
+          <label class="check"><input id="thermal" type="checkbox" checked> Alivio térmico en los pads del plano</label>
+          <div class="slider-field"><div><label for="spoke">Ancho de los puentes térmicos</label><output id="spokeOut">0.80 mm</output></div><input id="spoke" type="range" min="0.3" max="2" step="0.1" value="0.8"></div>
+          <p class="hint">El plano une todo el cobre sobrante a una red (GND, VCC…), que se ve en verde. El Gerber no trae nombres de red: con «Elegir red», haz clic en una pista o pad de GND; otro clic la quita y puedes sumar varias islas de la misma red.</p>
+        </div>
+      </details>
+
+      <details class="card" open>
+        <summary><span class="num">3</span>Placa y cara trasera</summary>
+        <div class="card-body">
+          <div class="slider-field"><div><label for="boardMargin">Margen de la placa</label><output id="boardMarginOut">2.50 mm</output></div><input id="boardMargin" type="range" min="0" max="10" step="0.5" value="2.5"></div>
+          <div class="slider-field"><div><label for="cornerR">Radio de esquina</label><output id="cornerROut">0.00 mm</output></div><input id="cornerR" type="range" min="0" max="5" step="0.5" value="0"></div>
+          <div class="slider-field"><div><label for="minHole">Diámetro mínimo para cortar agujero</label><output id="minHoleOut">0.80 mm</output></div><input id="minHole" type="range" min="0.3" max="2" step="0.1" value="0.8"></div>
+          <div class="slider-field"><div><label for="cutKerf">Compensación de corte</label><output id="cutKerfOut">0.00 mm</output></div><input id="cutKerf" type="range" min="0" max="0.50" step="0.01" value="0"></div>
+          <p class="hint">Ancho que quita el haz al cortar (rojo). Corta un cuadrado de 20 mm, mide la pieza y pon la diferencia: si sale de 19.80 mm, usa 0.20. Los agujeros se dibujan más pequeños y la placa más grande para que salgan a su medida.</p>
+          <label class="check"><input id="outlineCu" type="checkbox"> Contorno de placa en el grabado del cobre</label>
+          <label class="check"><input id="regMarks" type="checkbox"> Marcas de registro en ambos jobs</label>
+          <p class="hint" id="holeHint">Carga un diseño para ver cuántos agujeros se cortan.</p>
+          <div class="size-readout">Placa necesaria <strong id="boardSize">—</strong><span>ancho × alto</span></div>
+          <p class="hint">PCB Wizard no exporta contorno: se genera un rectángulo alrededor del cobre + margen. Los agujeros menores al mínimo solo llevan marca de centro. Serigrafía, Taladros y Trasera se activan como capas independientes arriba y se superponen en un solo SVG.</p>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary><span class="num">4</span>Avanzado</summary>
+        <div class="card-body">
+          <div class="slider-field"><div><label for="contour">Grosor de línea</label><output id="contourOut">0.12 mm</output></div><input id="contour" type="range" min="0.02" max="0.60" step="0.01" value="0.12"></div>
+          <div class="field"><label for="holeMode">Estilo de taladros</label><select id="holeMode"><option value="mark" selected>Marca de centro (azul)</option><option value="cut">Círculo de corte (rojo)</option><option value="both">Marca + corte</option></select></div>
+          <div class="field"><label for="mirror">Orientación</label><select id="mirror"><option value="auto" selected>Automática</option><option value="none">Original</option><option value="horizontal">Espejo horizontal</option><option value="vertical">Espejo vertical</option></select></div>
+          <div class="field"><label for="backOrient">Trasera y serigrafía</label><select id="backOrient"><option value="same" selected>Misma orientación que la cara</option><option value="opposite">Orientación opuesta</option></select></div>
+          <div class="field"><label for="precision">Precisión</label><select id="precision"><option value="0.04">Rápida (0.04 mm)</option><option value="0.02" selected>Normal (0.02 mm)</option><option value="0.01">Fina (0.01 mm)</option></select></div>
+          <p class="hint">Orientación automática: todo se ve desde la cara de trabajo. Con la cara inferior, cobre, taladros, trasera y serigrafía salen espejados; con la superior, ninguno. «Opuesta» invierte solo la trasera y la serigrafía. Haz siempre una probeta antes de fabricar.</p>
+        </div>
+      </details>
+
+    </div>
+    <div class="sidebar-foot">
+      <div id="jobInfo" class="job-info">Sin diseño cargado</div>
+      <button id="svgBtn" class="btn primary block" disabled>Exportar SVG para K40</button>
+    </div>
+  </aside>
+
+  <section class="workspace">
+    <div class="workspace-toolbar">
+      <div class="layer-bar">
+        <div class="tabs" role="group" aria-label="Cara de trabajo" title="Cara que queda hacia arriba al grabar: define la orientación de todas las capas">
+          <button id="topBtn" class="tab" disabled>Cara superior</button>
+          <button id="bottomBtn" class="tab" disabled>Cara inferior</button>
+        </div>
+        <div class="toggles" role="group" aria-label="Capas superpuestas (on/off)">
+          <button id="copperBtn" class="toggle" aria-pressed="true" disabled><i class="dot blue"></i>Cobre</button>
+          <button id="silkBtn" class="toggle" aria-pressed="false" disabled><i class="dot black"></i>Serigrafía</button>
+          <button id="drillBtn" class="toggle" aria-pressed="false" disabled><i class="dot blue"></i>Taladros</button>
+          <button id="backBtn" class="toggle" aria-pressed="false" disabled><i class="dot red"></i>Trasera (corte)</button>
+        </div>
+      </div>
+      <div class="tools">
+        <label class="check"><input id="dimToggle" type="checkbox" checked> Medidas</label>
+        <label class="check"><input id="gridToggle" type="checkbox" checked> Cuadrícula</label>
+        <button id="zoomOut" class="btn icon" title="Alejar" disabled>−</button>
+        <button id="zoomIn" class="btn icon" title="Acercar" disabled>+</button>
+        <button id="fitBtn" class="btn" disabled>Ajustar</button>
+      </div>
+    </div>
+    <div id="pcbViewer" class="viewer">
+      <div class="empty">
+        <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.4"/><circle cx="16" cy="16" r="1.4"/><path d="M9.4 8H14a2 2 0 0 1 2 2v4.6"/></svg>
+        <strong>Carga tu diseño para empezar</strong>
+        <span>Sube el ZIP exportado desde PCB Wizard y pulsa «Procesar diseño».</span>
+      </div>
+    </div>
+    <details class="report-box" open>
+      <summary>Informe de lectura</summary>
+      <div id="report" class="report">El informe de lectura aparecerá aquí.</div>
+    </details>
+  </section>
+</main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
